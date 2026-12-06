@@ -71,3 +71,70 @@ body {
   background: #dcf5e9;
   font-weight: 800;
 }
+
+.admin-body {
+  background: var(--portal-wash);
+}
+
+.admin-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.admin-sidebar {
+  position: sticky;
+  top: 88px;
+  border-radius: 1rem;
+}
+
+.admin-sidebar .nav-link {
+  margin: .15rem 0;
+  color: #4c5b70;
+  border-radius: .65rem;
+}
+
+.admin-sidebar .nav-link.active {
+  background: #e9efff;
+  color: #204bc1;
+  font-weight: 700;
+}
+
+.admin-content,
+.admin-content > section {
+  min-width: 0;
+}
+
+.metric-card,
+.admin-content > section {
+  border-radius: 1rem;
+}
+
+.admin-content .table {
+  --bs-table-bg: transparent;
+}
+
+.rubric-editor {
+  background: #f8faff;
+}
+
+@media (max-width: 991.98px) {
+  .admin-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-sidebar {
+    position: static;
+    overflow-x: auto;
+  }
+
+  .admin-sidebar .nav {
+    flex-direction: row !important;
+    width: max-content;
+  }
+
+  .admin-sidebar .nav-link {
+    white-space: nowrap;
+  }
+}

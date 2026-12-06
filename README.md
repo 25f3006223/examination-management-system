@@ -66,5 +66,34 @@ deployment, set `COOKIE_SECURE=true`; leave it unset for local HTTP development.
   state-changing authentication requests.
 - Sign out from a dashboard to clear the session.
 
-The current dashboards are role-specific landing pages. Examination management
-workflows are added in later milestones.
+## Administrator dashboard
+
+Sign in with the pre-created Admin account and open `/dashboard/admin`. The
+dashboard provides:
+
+- Overview counts for courses, examinations, examiners, students, slots, and
+  bookings, plus pending examiner approvals.
+- Course create, edit, deactivate, and safe removal operations.
+- Examination setup and editing, including course, type, duration, marks,
+  instructions, slot-creation dates, booking dates, and lifecycle status.
+- Rubric criterion create, edit, and remove operations.
+- Examiner account creation, approval, deactivation, and reactivation. New
+  examiner accounts start inactive and pending approval.
+- Student account listing and activation controls.
+- Slot listing and examiner reassignment, plus booking rescheduling to an
+  available slot for the same examination.
+- A combined search over students, examiners, examinations, and bookings;
+  booking history includes status and any recorded evaluation result.
+
+Admin JSON resources are under `/api/admin`. They require an active Admin
+session; state-changing calls require the session CSRF token in the
+`X-CSRF-Token` header. Role-specific summary endpoints are
+`/api/dashboard/admin`, `/api/dashboard/examiner`, and
+`/api/dashboard/student`.
+
+Courses with examinations cannot be deleted, and examinations with bookings
+cannot be deleted, so their associated history remains available. Deactivate a
+course or close an examination to retire it instead. Slot creation and student
+booking are controlled through examination lifecycle phases; their date ranges
+must be configured first, and booking cannot open until an examination slot
+exists.

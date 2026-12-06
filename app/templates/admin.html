@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin dashboard · Examination Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='portal.css') }}" rel="stylesheet">
+</head>
+<body class="admin-body">
+  <div id="admin-app" class="min-vh-100" data-name="{{ user.full_name }}">
+    <nav class="navbar bg-white border-bottom sticky-top">
+      <div class="container-fluid px-lg-4 py-2">
+        <a class="brand-mark text-decoration-none" href="/">EMP<span>.</span></a>
+        <div class="d-flex align-items-center gap-3">
+          <span class="small text-secondary d-none d-sm-inline">Administrator · {{ user.full_name }}</span>
+          <button class="btn btn-outline-secondary btn-sm" type="button" @click="logout" :disabled="busy">Sign out</button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container-fluid px-lg-4 py-4 py-lg-5">
+      <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+        <div>
+          <p class="eyebrow mb-2">ADMINISTRATION</p>
+          <h1 class="h2 fw-bold mb-1">Examination portal</h1>
+          <p class="text-secondary mb-0">Manage courses, examinations, people, slots, and bookings.</p>
+        </div>
+        <button class="btn btn-outline-primary" type="button" @click="refreshAll" :disabled="busy">Refresh data</button>
+      </div>
+
+      <div v-if="notice" class="alert alert-success" role="status">[[ notice ]]</div>
+      <div v-if="error" class="alert alert-danger" role="alert">[[ error ]]</div>
+
+      <div class="admin-layout">
+        <aside class="admin-sidebar card border-0 shadow-sm">
+          <div class="nav flex-column nav-pills p-2" role="tablist">
+            <button v-for="tab in tabs" :key="tab.id" class="nav-link text-start"
+                    :class="{ active: activeTab === tab.id }" type="button"
+                    @click="activeTab = tab.id">[[ tab.label ]]</button>
+          </div>
+        </aside>
+
+        <section class="admin-content">
+          <section v-if="activeTab === 'overview'">
+            <div class="row g-3 mb-4">
+              <div v-for="card in countCards" :key="card.key" class="col-6 col-xl-3">
+                <div class="metric-card card border-0 shadow-sm h-100">
+                  <div class="card-body">
+                    <p class="small text-secondary mb-2">[[ card.label ]]</p>
+                    <p class="h2 fw-bold mb-0">[[ counts[card.key] ?? 0 ]]</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card border-0 shadow-sm">
+              <div class="card-body p-4">
+                <h2 class="h5 fw-bold">Needs attention</h2>
+                <p class="text-secondary mb-0">[[ counts.pending_examiners ?? 0 ]] examiner account(s) are waiting for approval.</p>
+              </div>
+            </div>
+            <div class="card border-0 shadow-sm mt-3">
+              <div class="card-body p-4">
+                <h2 class="h5 fw-bold">Find a record</h2>
+                <form class="d-flex gap-2" @submit.prevent="searchRecords">
+                  <input v-model.trim="searchQuery" class="form-control" placeholder="Search by name, email, or ID">
+                  <button class="btn btn-primary" :disabled="busy || !searchQuery">Search</button>
+                </form>
+                <div v-if="searchResults" class="mt-3">
+                  <p class="small text-secondary mb-2">[[ searchTotal ]] matching records</p>
+                  <template v-for="group in searchGroups" :key="group.key">
+                    <div v-if="searchResults[group.key]?.length" class="mb-3">
+                      <h3 class="small fw-bold text-uppercase">[[ group.label ]]</h3>
+                      <ul class="list-group list-group-flush">
+                        <li v-for="item in searchResults[group.key]" :key="item.id" class="list-group-item px-0 py-2">
+                          <span class="fw-semibold">[[ item.full_name || item.name || item.examination_name || ('#' + item.id) ]]</span>
+                          <span class="text-secondary small ms-2">[[ item.email || item.course_code || item.status || '' ]]</span>
+                        </li>
+                      </ul>
+                    </div>
+                  </template>
+                  <p v-if="searchTotal === 0" class="text-secondary mb-0">No matching records.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section v-if="activeTab === 'courses'" class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <div><h2 class="h5 fw-bold mb-1">Courses</h2><p class="small text-secondary mb-0">Create, edit, deactivate, or remove unreferenced courses.</p></div>
+                <button v-if="courseForm.id" class="btn btn-sm btn-outline-secondary" @click="resetCourse">Cancel edit</button>
+              </div>
+              <form class="row g-2 mb-4" @submit.prevent="saveCourse">
+                <div class="col-md-2"><input v-model.trim="courseForm.code" class="form-control" placeholder="Code" maxlength="30" required></div>
+                <div class="col-md-3"><input v-model.trim="courseForm.name" class="form-control" placeholder="Course name" maxlength="160" required></div>
+                <div class="col-md-4"><input v-model.trim="courseForm.description" class="form-control" placeholder="Description"></div>
+                <div class="col-md-2" v-if="courseForm.id"><select v-model="courseForm.status" class="form-select"><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+                <div class="col-md-1"><button class="btn btn-primary w-100">[[ courseForm.id ? 'Save' : 'Add' ]]</button></div>
+              </form>
+              <div class="table-responsive"><table class="table align-middle">
+                <thead><tr><th>Code</th><th>Course</th><th>Status</th><th>Exams</th><th></th></tr></thead>
+                <tbody><tr v-for="course in courses" :key="course.id">
+                  <td class="fw-semibold">[[ course.code ]]</td><td>[[ course.name ]]</td>
+                  <td><span class="badge" :class="course.status === 'active' ? 'text-bg-success' : 'text-bg-secondary'">[[ course.status ]]</span></td>
+                  <td>[[ course.examination_count ]]</td><td class="text-end text-nowrap">
+                    <button class="btn btn-sm btn-outline-primary me-1" @click="editCourse(course)">Edit</button>
+                    <button class="btn btn-sm btn-outline-danger" @click="removeCourse(course)">Remove</button>
+                  </td>
+                </tr><tr v-if="courses.length === 0"><td colspan="5" class="text-secondary">No courses yet.</td></tr></tbody>
+              </table></div>
+            </div>
+          </section>
+
+          <section v-if="activeTab === 'exams'" class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <div><h2 class="h5 fw-bold mb-1">Examinations and rubrics</h2><p class="small text-secondary mb-0">Set examination details, timelines, lifecycle, and marking criteria.</p></div>
+                <button v-if="examForm.id" class="btn btn-sm btn-outline-secondary" @click="resetExam">Cancel edit</button>
+              </div>
+              <form class="row g-2 mb-4" @submit.prevent="saveExam">
+                <div class="col-md-3"><label class="form-label small">Course</label><select v-model="examForm.course_id" class="form-select" required><option value="">Choose course</option><option v-for="course in activeCourses" :key="course.id" :value="String(course.id)">[[ course.code ]] · [[ course.name ]]</option></select></div>
+                <div class="col-md-3"><label class="form-label small">Examination name</label><input v-model.trim="examForm.name" class="form-control" maxlength="180" required></div>
+                <div class="col-md-2"><label class="form-label small">Type</label><select v-model="examForm.exam_type" class="form-select"><option>Viva</option><option>Practical</option><option>Project Demo</option><option>Assessment</option></select></div>
+                <div class="col-md-2"><label class="form-label small">Duration (min)</label><input v-model.number="examForm.duration_minutes" type="number" min="1" max="1440" class="form-control" required></div>
+                <div class="col-md-2"><label class="form-label small">Maximum marks</label><input v-model.number="examForm.maximum_marks" type="number" min="0.01" step="0.01" class="form-control" required></div>
+                <div class="col-md-3"><label class="form-label small">Slot creation opens</label><input v-model="examForm.slot_creation_start" type="datetime-local" class="form-control"></div>
+                <div class="col-md-3"><label class="form-label small">Slot creation closes</label><input v-model="examForm.slot_creation_end" type="datetime-local" class="form-control"></div>
+                <div class="col-md-3"><label class="form-label small">Student booking opens</label><input v-model="examForm.booking_start" type="datetime-local" class="form-control"></div>
+                <div class="col-md-3"><label class="form-label small">Student booking closes</label><input v-model="examForm.booking_end" type="datetime-local" class="form-control"></div>
+                <div class="col-md-3" v-if="examForm.id"><label class="form-label small">Lifecycle status</label><select v-model="examForm.status" class="form-select"><option value="draft">Draft</option><option value="slot_creation">Slot creation</option><option value="booking_open">Booking open</option><option value="closed">Closed</option><option value="completed">Completed</option></select></div>
+                <div class="col-md-7"><label class="form-label small">Instructions</label><input v-model.trim="examForm.instructions" class="form-control" maxlength="5000"></div>
+                <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100">[[ examForm.id ? 'Save examination' : 'Add examination' ]]</button></div>
+              </form>
+              <div class="table-responsive"><table class="table align-middle">
+                <thead><tr><th>Examination</th><th>Course</th><th>Status</th><th>Timeline</th><th></th></tr></thead>
+                <tbody><tr v-for="exam in examinations" :key="exam.id">
+                  <td><span class="fw-semibold">[[ exam.name ]]</span><div class="small text-secondary">[[ exam.exam_type ]] · [[ exam.duration_minutes ]] min · [[ exam.maximum_marks ]] marks</div></td>
+                  <td>[[ exam.course_code ]]</td><td><span class="badge text-bg-primary">[[ statusLabel(exam.status) ]]</span></td>
+                  <td class="small">Slots: [[ dateLabel(exam.slot_creation_start) ]] – [[ dateLabel(exam.slot_creation_end) ]]<br>Booking: [[ dateLabel(exam.booking_start) ]] – [[ dateLabel(exam.booking_end) ]]</td>
+                  <td class="text-end text-nowrap">
+                    <button class="btn btn-sm btn-outline-primary me-1" @click="editExam(exam)">Edit</button>
+                    <button class="btn btn-sm btn-outline-secondary me-1" @click="manageRubrics(exam)">Rubrics ([[ exam.rubrics.length ]])</button>
+                    <button class="btn btn-sm btn-outline-danger" @click="removeExam(exam)">Remove</button>
+                    <div class="dropdown mt-2"><button class="btn btn-sm btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown">Set phase</button>
+                      <ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item" @click="setLifecycle(exam, 'draft')">Draft</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'slot_creation')">Open examiner slot creation</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'booking_open')">Close slot creation / open booking</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'closed')">Close booking</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'completed')">Mark completed</button></li></ul>
+                    </div>
+                  </td>
+                </tr><tr v-if="examinations.length === 0"><td colspan="5" class="text-secondary">No examinations yet.</td></tr></tbody>
+              </table></div>
+
+              <div v-if="selectedExam" class="rubric-editor border rounded-3 p-3 p-lg-4 mt-4">
+                <div class="d-flex justify-content-between align-items-center mb-3"><div><h3 class="h6 fw-bold mb-1">Rubric · [[ selectedExam.name ]]</h3><p class="small text-secondary mb-0">Set criteria, marks, and weightage.</p></div><button class="btn-close" aria-label="Close" @click="selectedExam = null"></button></div>
+                <form class="row g-2 mb-3" @submit.prevent="saveRubric">
+                  <div class="col-md-3"><input v-model.trim="rubricForm.criterion_name" class="form-control" placeholder="Criterion name" required></div>
+                  <div class="col-md-2"><input v-model.number="rubricForm.maximum_marks" class="form-control" type="number" min="0.01" step="0.01" placeholder="Maximum marks" required></div>
+                  <div class="col-md-2"><input v-model.number="rubricForm.weightage" class="form-control" type="number" min="0" max="100" step="0.01" placeholder="Weightage %"></div>
+                  <div class="col-md-3"><input v-model.trim="rubricForm.description" class="form-control" placeholder="Description"></div>
+                  <div class="col-md-2"><button class="btn btn-primary w-100">[[ rubricForm.id ? 'Save' : 'Add criterion' ]]</button></div>
+                </form>
+                <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Criterion</th><th>Max marks</th><th>Weightage</th><th>Description</th><th></th></tr></thead><tbody>
+                  <tr v-for="item in rubrics" :key="item.id"><td>[[ item.criterion_name ]]</td><td>[[ item.maximum_marks ]]</td><td>[[ item.weightage ]]%</td><td>[[ item.description ]]</td><td class="text-end text-nowrap"><button class="btn btn-sm btn-outline-primary me-1" @click="editRubric(item)">Edit</button><button class="btn btn-sm btn-outline-danger" @click="removeRubric(item)">Remove</button></td></tr>
+                  <tr v-if="rubrics.length === 0"><td colspan="5" class="text-secondary">No criteria yet.</td></tr>
+                </tbody></table></div>
+              </div>
+            </div>
+          </section>
+
+          <section v-if="activeTab === 'examiners'" class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+              <h2 class="h5 fw-bold mb-1">Examiners</h2><p class="small text-secondary">New accounts are inactive until you approve them. Set an initial password and deliver it to the examiner securely.</p>
+              <form class="row g-2 mb-4" @submit.prevent="createExaminer">
+                <div class="col-md-3"><input v-model.trim="examinerForm.full_name" class="form-control" placeholder="Full name" required></div>
+                <div class="col-md-3"><input v-model.trim="examinerForm.email" type="email" class="form-control" placeholder="Email" required></div>
+                <div class="col-md-2"><input v-model="examinerForm.password" type="password" minlength="12" class="form-control" placeholder="Initial password" required></div>
+                <div class="col-md-2"><input v-model.trim="examinerForm.department" class="form-control" placeholder="Department"></div>
+                <div class="col-md-2"><button class="btn btn-primary w-100">Add examiner</button></div>
+                <div class="col-md-4"><input v-model.trim="examinerForm.phone" class="form-control" placeholder="Phone"></div>
+                <div class="col-md-8"><input v-model.trim="examinerForm.contact_details" class="form-control" placeholder="Contact details"></div>
+              </form>
+              <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Examiner</th><th>Department</th><th>Status</th><th>Slots</th><th></th></tr></thead><tbody>
+                <tr v-for="examiner in examiners" :key="examiner.id"><td><span class="fw-semibold">[[ examiner.full_name ]]</span><div class="small text-secondary">[[ examiner.email ]] · ID [[ examiner.id ]]</div></td><td>[[ examiner.department ]]</td><td><span class="badge" :class="examiner.status === 'approved' ? 'text-bg-success' : examiner.status === 'pending' ? 'text-bg-warning' : 'text-bg-secondary'">[[ examiner.status ]]</span></td><td>[[ examiner.slot_count ]]</td><td class="text-end text-nowrap"><button v-if="examiner.status !== 'approved'" class="btn btn-sm btn-outline-success me-1" @click="setExaminerStatus(examiner, 'approved')">Approve</button><button v-if="examiner.status === 'approved'" class="btn btn-sm btn-outline-danger" @click="setExaminerStatus(examiner, 'deactivated')">Deactivate</button><button v-if="examiner.status === 'deactivated'" class="btn btn-sm btn-outline-primary" @click="setExaminerStatus(examiner, 'approved')">Reactivate</button></td></tr>
+                <tr v-if="examiners.length === 0"><td colspan="5" class="text-secondary">No examiners yet.</td></tr>
+              </tbody></table></div>
+            </div>
+          </section>
+
+          <section v-if="activeTab === 'students'" class="card border-0 shadow-sm">
+            <div class="card-body p-4"><h2 class="h5 fw-bold mb-1">Students</h2><p class="small text-secondary">View registered students and enable or disable sign-in.</p>
+              <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Student</th><th>Status</th><th>Bookings</th><th></th></tr></thead><tbody>
+                <tr v-for="student in students" :key="student.id"><td><span class="fw-semibold">[[ student.full_name ]]</span><div class="small text-secondary">[[ student.email ]] · ID [[ student.id ]]</div></td><td><span class="badge" :class="student.is_active ? 'text-bg-success' : 'text-bg-secondary'">[[ student.is_active ? 'active' : 'inactive' ]]</span></td><td>[[ student.booking_count ]]</td><td class="text-end"><button class="btn btn-sm" :class="student.is_active ? 'btn-outline-danger' : 'btn-outline-primary'" @click="setStudentStatus(student, !student.is_active)">[[ student.is_active ? 'Deactivate' : 'Reactivate' ]]</button></td></tr>
+                <tr v-if="students.length === 0"><td colspan="4" class="text-secondary">No students registered yet.</td></tr>
+              </tbody></table></div>
+            </div>
+          </section>
+
+          <section v-if="activeTab === 'slots'" class="card border-0 shadow-sm">
+            <div class="card-body p-4"><h2 class="h5 fw-bold mb-1">Examination slots</h2><p class="small text-secondary">View all slots and reassign the examiner when needed.</p>
+              <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Examination</th><th>Time</th><th>Examiner</th><th>Seats</th><th>Status</th><th></th></tr></thead><tbody>
+                <tr v-for="slot in slots" :key="slot.id"><td><span class="fw-semibold">[[ slot.examination_name ]]</span><div class="small text-secondary">[[ slot.course_code ]] · Slot [[ slot.id ]]</div></td><td>[[ dateLabel(slot.starts_at) ]]</td><td><select v-model="slotExaminer[slot.id]" class="form-select form-select-sm"><option v-for="examiner in approvedExaminers" :key="examiner.id" :value="String(examiner.id)">[[ examiner.full_name ]]</option></select><div class="small text-secondary">Currently: [[ slot.examiner_name ]]</div></td><td>[[ slot.available_seats ]] / [[ slot.capacity ]]</td><td>[[ slot.status ]]</td><td class="text-end"><button class="btn btn-sm btn-outline-primary" :disabled="!slotExaminer[slot.id]" @click="reassignSlot(slot)">Change examiner</button></td></tr>
+                <tr v-if="slots.length === 0"><td colspan="6" class="text-secondary">No examination slots yet.</td></tr>
+              </tbody></table></div>
+            </div>
+          </section>
+
+          <section v-if="activeTab === 'bookings'" class="card border-0 shadow-sm">
+            <div class="card-body p-4"><h2 class="h5 fw-bold mb-1">Bookings and history</h2><p class="small text-secondary">Review every booking, status, examiner, and recorded evaluation. Reschedule active bookings to another slot for the same exam.</p>
+              <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Student</th><th>Examination</th><th>Time / examiner</th><th>Status / result</th><th>Reschedule</th></tr></thead><tbody>
+                <tr v-for="booking in bookings" :key="booking.id"><td><span class="fw-semibold">[[ booking.student_name ]]</span><div class="small text-secondary">[[ booking.student_email ]] · Booking [[ booking.id ]]</div></td><td>[[ booking.examination_name ]]<div class="small text-secondary">[[ booking.course_code ]]</div></td><td>[[ dateLabel(booking.slot_starts_at) ]]<div class="small text-secondary">[[ booking.examiner_name ]]</div></td><td><span class="badge" :class="booking.status === 'completed' ? 'text-bg-success' : booking.status === 'booked' ? 'text-bg-primary' : 'text-bg-secondary'">[[ booking.status ]]</span><div class="small text-secondary">[[ booking.total_marks == null ? booking.evaluation_status : (booking.total_marks + ' marks · ' + booking.remarks) ]]</div></td><td><div class="d-flex gap-1"><select v-model="bookingSlot[booking.id]" class="form-select form-select-sm" :disabled="booking.status !== 'booked'"><option value="">Choose slot</option><option v-for="slot in slotsForExam(booking.examination_id)" :key="slot.id" :value="String(slot.id)" :disabled="slot.available_seats === 0 && slot.id !== booking.slot_id">[[ dateLabel(slot.starts_at) ]] · [[ slot.examiner_name ]] · [[ slot.available_seats ]] free</option></select><button class="btn btn-sm btn-outline-primary" :disabled="booking.status !== 'booked' || !bookingSlot[booking.id]" @click="reschedule(booking)">Move</button></div></td></tr>
+                <tr v-if="bookings.length === 0"><td colspan="5" class="text-secondary">No booking history yet.</td></tr>
+              </tbody></table></div>
+            </div>
+          </section>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="{{ url_for('static', filename='admin.js') }}"></script>
+</body>
+</html>

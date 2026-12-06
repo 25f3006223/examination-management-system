@@ -37,8 +37,10 @@ def create_app(test_config=None):
         db.create_all()
 
     from app.auth import auth_bp
+    from app.admin import admin_bp
 
     app.register_blueprint(auth_bp)
+    app.register_blueprint(admin_bp)
 
     @app.get("/health")
     def health():
@@ -70,6 +72,8 @@ def create_app(test_config=None):
             return redirect(url_for("auth.login_page"))
         if role != user.role:
             return redirect(_dashboard_path(user.role))
+        if user.role == "admin":
+            return render_template("admin.html", user=user)
         return render_template("dashboard.html", user=user)
 
     return app
