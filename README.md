@@ -5,7 +5,8 @@ examinations, examiners manage assessment slots and evaluations, and students
 book examinations and view results. The project uses Flask, SQLite, Vue, and
 Bootstrap and is being built milestone by milestone. The current foundation
 includes the database schema, administrator initializer, session authentication,
-student registration, and role-specific workspaces.
+student registration, and role-specific workspaces for administrators and
+examiners.
 
 ## Requirements
 
@@ -36,9 +37,12 @@ credentials out of version control.
 - `Course` has many `Examination` records.
 - Each `Examination` has rubric criteria and examiner-created time slots.
 - `ExaminerProfile` extends an examiner's `User` record and owns their slots.
+- `ExaminerAssignment` connects an approved examiner to examinations they may
+  schedule and evaluate.
 - `Booking` joins a student, examination, and slot; a database constraint limits
   each student to one booking per examination.
-- `Evaluation` stores the result for a booking, including marks and remarks.
+- `Evaluation` stores the result for a booking, including marks and remarks;
+  `EvaluationScore` preserves each rubric criterion's submitted score.
 
 The tables are created from SQLAlchemy models when the Flask app starts; no
 manual database setup is required.
@@ -97,3 +101,23 @@ course or close an examination to retire it instead. Slot creation and student
 booking are controlled through examination lifecycle phases; their date ranges
 must be configured first, and booking cannot open until an examination slot
 exists.
+
+## Examiner dashboard and slot management
+
+An Admin assigns examinations to approved examiners from the examination setup
+panel. An examiner signs in at `/login` and is redirected to
+`/dashboard/examiner`. The dashboard shows assigned examinations, slot and
+booking totals, pending evaluations, and the examiner's booked students.
+
+Examiners can create slots only for an assigned examination while its slot
+creation phase and configured date window are open. They can edit or remove
+their own slots only before student booking starts and before the slot has
+booking history. Overlapping active slots for the same examiner are rejected.
+Evaluation is limited to students booked into slots assigned to that examiner.
+Every rubric criterion must receive a mark within its configured maximum; the
+calculated total cannot exceed the examination's maximum marks. Submitted
+criterion scores and remarks are retained with the evaluation record.
+
+Examiner JSON resources are under `/api/examiner` and require an active,
+approved Examiner session. Mutating requests require the session CSRF token in
+the `X-CSRF-Token` header.

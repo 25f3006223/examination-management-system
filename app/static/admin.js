@@ -55,6 +55,8 @@ if (adminRoot) {
         rubricForm: { id: null, criterion_name: '', maximum_marks: 1, weightage: 0, description: '' },
         selectedExam: null,
         rubrics: [],
+        assignedExaminers: [],
+        assignmentExaminerId: '',
         searchQuery: '',
         searchResults: null,
         error: '',
@@ -205,10 +207,35 @@ if (adminRoot) {
       async manageRubrics(exam) {
         await this.perform(async () => {
           this.selectedExam = exam;
-          const response = await this.api(`/api/admin/examinations/${exam.id}/rubrics`);
-          this.rubrics = response.items;
+          const [rubricResponse, assignmentResponse] = await Promise.all([
+            this.api(`/api/admin/examinations/${exam.id}/rubrics`),
+            this.api(`/api/admin/examinations/${exam.id}/assignments`),
+          ]);
+          this.rubrics = rubricResponse.items;
+          this.assignedExaminers = assignmentResponse.items;
+          this.assignmentExaminerId = '';
           this.resetRubric();
         });
+      },
+      async assignExaminer() {
+        if (!this.selectedExam || !this.assignmentExaminerId) return;
+        await this.perform(async () => {
+          await this.api(`/api/admin/examinations/${this.selectedExam.id}/assignments`, 'POST', {
+            examiner_id: this.assignmentExaminerId,
+          });
+          const result = await this.api(`/api/admin/examinations/${this.selectedExam.id}/assignments`);
+          this.assignedExaminers = result.items;
+          this.assignmentExaminerId = '';
+          await this.loadAll();
+        }, 'Examiner assigned to examination.');
+      },
+      async removeAssignment(examiner) {
+        if (!this.selectedExam || !window.confirm(`Remove ${examiner.full_name} from this examination?`)) return;
+        await this.perform(async () => {
+          await this.api(`/api/admin/examinations/${this.selectedExam.id}/assignments/${examiner.id}`, 'DELETE');
+          this.assignedExaminers = this.assignedExaminers.filter((item) => item.id !== examiner.id);
+          await this.loadAll();
+        }, 'Examiner assignment removed.');
       },
       resetRubric() {
         this.rubricForm = { id: null, criterion_name: '', maximum_marks: 1, weightage: 0, description: '' };

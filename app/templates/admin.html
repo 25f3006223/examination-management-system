@@ -140,7 +140,7 @@
                   <td class="small">Slots: [[ dateLabel(exam.slot_creation_start) ]] – [[ dateLabel(exam.slot_creation_end) ]]<br>Booking: [[ dateLabel(exam.booking_start) ]] – [[ dateLabel(exam.booking_end) ]]</td>
                   <td class="text-end text-nowrap">
                     <button class="btn btn-sm btn-outline-primary me-1" @click="editExam(exam)">Edit</button>
-                    <button class="btn btn-sm btn-outline-secondary me-1" @click="manageRubrics(exam)">Rubrics ([[ exam.rubrics.length ]])</button>
+                    <button class="btn btn-sm btn-outline-secondary me-1" @click="manageRubrics(exam)">Rubrics & examiners</button>
                     <button class="btn btn-sm btn-outline-danger" @click="removeExam(exam)">Remove</button>
                     <div class="dropdown mt-2"><button class="btn btn-sm btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown">Set phase</button>
                       <ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item" @click="setLifecycle(exam, 'draft')">Draft</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'slot_creation')">Open examiner slot creation</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'booking_open')">Close slot creation / open booking</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'closed')">Close booking</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'completed')">Mark completed</button></li></ul>
@@ -150,7 +150,19 @@
               </table></div>
 
               <div v-if="selectedExam" class="rubric-editor border rounded-3 p-3 p-lg-4 mt-4">
-                <div class="d-flex justify-content-between align-items-center mb-3"><div><h3 class="h6 fw-bold mb-1">Rubric · [[ selectedExam.name ]]</h3><p class="small text-secondary mb-0">Set criteria, marks, and weightage.</p></div><button class="btn-close" aria-label="Close" @click="selectedExam = null"></button></div>
+                <div class="d-flex justify-content-between align-items-center mb-3"><div><h3 class="h6 fw-bold mb-1">Setup · [[ selectedExam.name ]]</h3><p class="small text-secondary mb-0">Assign approved examiners and manage evaluation criteria.</p></div><button class="btn-close" aria-label="Close" @click="selectedExam = null"></button></div>
+                <div class="bg-white border rounded-3 p-3 mb-4">
+                  <h4 class="small fw-bold mb-2">Assigned examiners</h4>
+                  <form class="row g-2 mb-2" @submit.prevent="assignExaminer">
+                    <div class="col-md-8"><select v-model="assignmentExaminerId" class="form-select" required><option value="">Choose an approved examiner</option><option v-for="examiner in approvedExaminers" :key="examiner.id" :value="String(examiner.id)">[[ examiner.full_name ]] · [[ examiner.email ]]</option></select></div>
+                    <div class="col-md-4"><button class="btn btn-outline-primary w-100" :disabled="!assignmentExaminerId">Assign to examination</button></div>
+                  </form>
+                  <div v-if="assignedExaminers.length" class="d-flex flex-wrap gap-2">
+                    <span v-for="examiner in assignedExaminers" :key="examiner.id" class="badge rounded-pill text-bg-light border text-dark px-3 py-2">[[ examiner.full_name ]] <button class="btn-close ms-2" style="font-size:.55rem" aria-label="Remove assignment" @click="removeAssignment(examiner)"></button></span>
+                  </div>
+                  <p v-else class="small text-secondary mb-0">No examiners assigned. An examiner must be assigned and approved before creating slots.</p>
+                </div>
+                <h4 class="small fw-bold mb-2">Rubric criteria</h4>
                 <form class="row g-2 mb-3" @submit.prevent="saveRubric">
                   <div class="col-md-3"><input v-model.trim="rubricForm.criterion_name" class="form-control" placeholder="Criterion name" required></div>
                   <div class="col-md-2"><input v-model.number="rubricForm.maximum_marks" class="form-control" type="number" min="0.01" step="0.01" placeholder="Maximum marks" required></div>

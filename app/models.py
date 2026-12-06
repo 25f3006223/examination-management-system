@@ -100,6 +100,10 @@ class Examination(db.Model):
         "ExaminationRubric", back_populates="examination",
         cascade="all, delete-orphan"
     )
+    examiner_assignments = db.relationship(
+        "ExaminerAssignment", back_populates="examination",
+        cascade="all, delete-orphan"
+    )
     slots = db.relationship(
         "ExaminationSlot", back_populates="examination",
         cascade="all, delete-orphan"
@@ -120,6 +124,28 @@ class ExaminationRubric(db.Model):
     position = db.Column(db.Integer, nullable=False, default=0)
 
     examination = db.relationship("Examination", back_populates="rubrics")
+    evaluation_scores = db.relationship("EvaluationScore", back_populates="rubric")
+
+
+class ExaminerAssignment(db.Model):
+    __tablename__ = "examiner_assignments"
+    __table_args__ = (
+        db.UniqueConstraint("examiner_id", "examination_id",
+                            name="uq_examiner_assignment"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    examiner_id = db.Column(db.Integer,
+                            db.ForeignKey("examiner_profiles.id", ondelete="CASCADE"),
+                            nullable=False, index=True)
+    examination_id = db.Column(db.Integer,
+                               db.ForeignKey("examinations.id", ondelete="CASCADE"),
+                               nullable=False, index=True)
+    assigned_at = db.Column(db.DateTime(timezone=True), nullable=False,
+                            default=lambda: datetime.now(timezone.utc))
+
+    examiner = db.relationship("ExaminerProfile", back_populates="exam_assignments")
+    examination = db.relationship("Examination", back_populates="examiner_assignments")
 
 
 class ExaminerProfile(db.Model):
@@ -133,6 +159,9 @@ class ExaminerProfile(db.Model):
 
     user = db.relationship("User", back_populates="examiner_profile")
     slots = db.relationship("ExaminationSlot", back_populates="examiner")
+    exam_assignments = db.relationship(
+        "ExaminerAssignment", back_populates="examiner", cascade="all, delete-orphan"
+    )
 
 
 class ExaminationSlot(db.Model):
@@ -212,4 +241,29 @@ class Evaluation(db.Model):
     booking = db.relationship("Booking", back_populates="evaluation")
     student = db.relationship("User", foreign_keys=[student_id])
     examiner = db.relationship("ExaminerProfile", foreign_keys=[examiner_id])
+    scores = db.relationship("EvaluationScore", back_populates="evaluation",
+                             cascade="all, delete-orphan")
+
+
+class EvaluationScore(db.Model):
+    __tablename__ = "evaluation_scores"
+    __table_args__ = (
+        db.UniqueConstraint("evaluation_id", "rubric_id",
+                            name="uq_evaluation_rubric_score"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    evaluation_id = db.Column(db.Integer,
+                              db.ForeignKey("evaluations.id", ondelete="CASCADE"),
+                              nullable=False, index=True)
+    rubric_id = db.Column(db.Integer,
+                          db.ForeignKey("examination_rubrics.id", ondelete="RESTRICT"),
+                          nullable=False)
+    criterion_name = db.Column(db.String(160), nullable=False)
+    maximum_marks = db.Column(db.Numeric(7, 2), nullable=False)
+    marks = db.Column(db.Numeric(7, 2), nullable=False)
+    remarks = db.Column(db.Text)
+
+    evaluation = db.relationship("Evaluation", back_populates="scores")
+    rubric = db.relationship("ExaminationRubric", back_populates="evaluation_scores")
 

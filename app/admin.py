@@ -17,6 +17,7 @@ from app.models import (
     Examination,
     ExaminationRubric,
     ExaminationSlot,
+    ExaminerAssignment,
     ExaminerProfile,
     User,
 )
@@ -117,6 +118,7 @@ def _exam_dict(exam):
         "status": exam.status,
         "instructions": exam.instructions or "",
         "rubrics": [_rubric_dict(item) for item in exam.rubrics],
+        "assigned_examiners": [_examiner_dict(item.examiner) for item in exam.examiner_assignments],
         "slot_count": len(exam.slots),
     }
 
@@ -169,8 +171,8 @@ def _slot_dict(slot):
 
 def _booking_dict(booking):
     slot = booking.slot
-    examiner = slot.examiner.user
     evaluation = booking.evaluation
+    examiner = evaluation.examiner.user if evaluation else slot.examiner.user
     return {
         "id": booking.id,
         "student_id": booking.student_id,
@@ -181,13 +183,19 @@ def _booking_dict(booking):
         "course_code": booking.examination.course.code,
         "slot_id": booking.slot_id,
         "slot_starts_at": _iso(slot.starts_at),
-        "examiner_id": slot.examiner_id,
+        "examiner_id": evaluation.examiner_id if evaluation else slot.examiner_id,
         "examiner_name": examiner.full_name,
         "booked_at": _iso(booking.booked_at),
         "status": booking.status,
         "total_marks": float(evaluation.total_marks) if evaluation and evaluation.total_marks is not None else None,
         "remarks": evaluation.remarks if evaluation else "",
         "evaluation_status": evaluation.status if evaluation else "pending",
+        "evaluation_scores": [{
+            "criterion_name": score.criterion_name,
+            "maximum_marks": float(score.maximum_marks),
+            "marks": float(score.marks),
+            "remarks": score.remarks or "",
+        } for score in evaluation.scores] if evaluation else [],
     }
 
 
@@ -483,9 +491,76 @@ def remove_rubric(rubric_id):
     item = db.session.get(ExaminationRubric, rubric_id)
     if item is None:
         return _error("Rubric criterion not found.", 404)
+    if item.evaluation_scores:
+        return _error("This criterion is part of a submitted evaluation and must be retained for history.", 409)
     db.session.delete(item)
     db.session.commit()
     return jsonify(message="Rubric criterion removed.")
+
+
+@admin_bp.get("/examinations/<int:exam_id>/assignments")
+@admin_only
+def list_examiner_assignments(exam_id):
+    if db.session.get(Examination, exam_id) is None:
+        return _error("Examination not found.", 404)
+    assignments = db.session.scalars(
+        db.select(ExaminerAssignment)
+        .where(ExaminerAssignment.examination_id == exam_id)
+        .order_by(ExaminerAssignment.assigned_at)
+    ).all()
+    return jsonify(items=[_examiner_dict(item.examiner) for item in assignments])
+
+
+@admin_bp.post("/examinations/<int:exam_id>/assignments")
+@admin_only
+@csrf_protected
+def assign_examiner(exam_id):
+    if db.session.get(Examination, exam_id) is None:
+        return _error("Examination not found.", 404)
+    try:
+        examiner_id = _integer(_data().get("examiner_id"), "Examiner", 1)
+    except ValueError as error:
+        return _error(str(error))
+    profile = db.session.get(ExaminerProfile, examiner_id)
+    if profile is None or profile.status != "approved" or not profile.user.is_active:
+        return _error("Only active, approved examiners can be assigned.", 400)
+    existing = db.session.scalar(
+        db.select(ExaminerAssignment.id).where(
+            ExaminerAssignment.examiner_id == examiner_id,
+            ExaminerAssignment.examination_id == exam_id,
+        )
+    )
+    if existing:
+        return _error("This examiner is already assigned to the examination.", 409)
+    assignment = ExaminerAssignment(examiner_id=examiner_id, examination_id=exam_id)
+    db.session.add(assignment)
+    db.session.commit()
+    return jsonify(item=_examiner_dict(profile)), 201
+
+
+@admin_bp.delete("/examinations/<int:exam_id>/assignments/<int:examiner_id>")
+@admin_only
+@csrf_protected
+def remove_examiner_assignment(exam_id, examiner_id):
+    assignment = db.session.scalar(
+        db.select(ExaminerAssignment).where(
+            ExaminerAssignment.examination_id == exam_id,
+            ExaminerAssignment.examiner_id == examiner_id,
+        )
+    )
+    if assignment is None:
+        return _error("Examiner assignment not found.", 404)
+    existing_slots = db.session.scalar(
+        db.select(func.count(ExaminationSlot.id)).where(
+            ExaminationSlot.examination_id == exam_id,
+            ExaminationSlot.examiner_id == examiner_id,
+        )
+    ) or 0
+    if existing_slots:
+        return _error("Reassign or remove this examiner's slots before removing the examination assignment.", 409)
+    db.session.delete(assignment)
+    db.session.commit()
+    return jsonify(message="Examiner assignment removed.")
 
 
 @admin_bp.get("/examiners")
@@ -604,6 +679,17 @@ def reassign_slot_examiner(slot_id):
     if examiner is None or examiner.status != "approved" or not examiner.user.is_active:
         return _error("Choose an active, approved examiner.", 400)
     slot.examiner_id = examiner_id
+    assignment = db.session.scalar(
+        db.select(ExaminerAssignment.id).where(
+            ExaminerAssignment.examiner_id == examiner_id,
+            ExaminerAssignment.examination_id == slot.examination_id,
+        )
+    )
+    if assignment is None:
+        db.session.add(ExaminerAssignment(
+            examiner_id=examiner_id,
+            examination_id=slot.examination_id,
+        ))
     db.session.commit()
     return jsonify(item=_slot_dict(slot))
 

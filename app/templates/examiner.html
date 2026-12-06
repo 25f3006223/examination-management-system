@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Examiner dashboard · Examination Portal</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='portal.css') }}" rel="stylesheet">
+</head>
+<body class="admin-body">
+  <div id="examiner-app" class="min-vh-100" data-name="{{ user.full_name }}">
+    <nav class="navbar bg-white border-bottom sticky-top">
+      <div class="container-fluid px-lg-4 py-2">
+        <a class="brand-mark text-decoration-none" href="/">EMP<span>.</span></a>
+        <div class="d-flex align-items-center gap-3">
+          <span class="small text-secondary d-none d-sm-inline">Examiner · {{ user.full_name }}</span>
+          <button class="btn btn-outline-secondary btn-sm" type="button" @click="logout" :disabled="busy">Sign out</button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container-fluid px-lg-4 py-4 py-lg-5">
+      <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+        <div>
+          <p class="eyebrow mb-2">EXAMINER WORKSPACE</p>
+          <h1 class="h2 fw-bold mb-1">Hello, [[ fullName ]]</h1>
+          <p class="text-secondary mb-0">Manage your assigned examinations, time slots, and evaluations.</p>
+        </div>
+        <button class="btn btn-outline-primary" type="button" @click="refreshAll" :disabled="busy">Refresh data</button>
+      </div>
+
+      <div v-if="notice" class="alert alert-success" role="status">[[ notice ]]</div>
+      <div v-if="error" class="alert alert-danger" role="alert">[[ error ]]</div>
+
+      <div class="examiner-tabs nav nav-pills mb-4">
+        <button v-for="tab in tabs" :key="tab.id" class="nav-link" :class="{ active: activeTab === tab.id }" @click="activeTab = tab.id">[[ tab.label ]]</button>
+      </div>
+
+      <section v-if="activeTab === 'overview'">
+        <div class="row g-3 mb-4">
+          <div v-for="card in countCards" :key="card.key" class="col-6 col-xl-3">
+            <div class="metric-card card border-0 shadow-sm h-100"><div class="card-body"><p class="small text-secondary mb-2">[[ card.label ]]</p><p class="h2 fw-bold mb-0">[[ counts[card.key] ?? 0 ]]</p></div></div>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div v-for="exam in examinations" :key="exam.id" class="col-md-6 col-xl-4">
+            <article class="card border-0 shadow-sm h-100 dashboard-panel">
+              <div class="card-body p-4">
+                <div class="d-flex justify-content-between gap-2"><p class="eyebrow mb-2">[[ exam.course_code ]]</p><span class="badge text-bg-light border">[[ statusLabel(exam.status) ]]</span></div>
+                <h2 class="h5 fw-bold">[[ exam.name ]]</h2>
+                <p class="small text-secondary">[[ exam.exam_type ]] · [[ exam.duration_minutes ]] min · [[ exam.maximum_marks ]] marks</p>
+                <p class="small text-secondary mb-3">[[ exam.instructions || 'No examination instructions provided.' ]]</p>
+                <p class="small mb-0"><strong>Slot creation:</strong> [[ dateLabel(exam.slot_creation_start) ]] – [[ dateLabel(exam.slot_creation_end) ]]</p>
+                <p class="small mb-0"><strong>Booking:</strong> [[ dateLabel(exam.booking_start) ]] – [[ dateLabel(exam.booking_end) ]]</p>
+                <p class="small text-secondary mt-2 mb-0">[[ exam.rubrics ]] rubric criteria · [[ exam.slot_creation_open ? 'Slot creation is open' : 'Slot creation is closed' ]]</p>
+              </div>
+            </article>
+          </div>
+          <div v-if="examinations.length === 0" class="col-12"><div class="card border-0 shadow-sm"><div class="card-body p-4 text-secondary">No examinations have been assigned to your account yet. Contact the administrator if this seems incorrect.</div></div></div>
+        </div>
+      </section>
+
+      <section v-if="activeTab === 'slots'" class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div><h2 class="h5 fw-bold mb-1">Examination slots</h2><p class="small text-secondary mb-0">Slots can be created only during the examination's open slot-creation period.</p></div>
+            <button v-if="slotForm.id" class="btn btn-sm btn-outline-secondary" @click="resetSlot">Cancel edit</button>
+          </div>
+          <div v-if="openExaminations.length === 0 && !slotForm.id" class="alert alert-info">There are no assigned examinations with an active slot-creation window.</div>
+          <form class="row g-2 mb-4" @submit.prevent="saveSlot">
+            <div class="col-md-3"><label class="form-label small">Assigned examination</label><select v-model="slotForm.examination_id" class="form-select" :disabled="Boolean(slotForm.id)" required><option value="">Choose examination</option><option v-for="exam in openExaminations" :key="exam.id" :value="String(exam.id)">[[ exam.course_code ]] · [[ exam.name ]]</option><option v-if="slotForm.id && !openExaminations.some((exam) => String(exam.id) === slotForm.examination_id)" :value="slotForm.examination_id">Current examination</option></select></div>
+            <div class="col-md-2"><label class="form-label small">Start time</label><input v-model="slotForm.starts_at" type="datetime-local" class="form-control" required></div>
+            <div class="col-md-2"><label class="form-label small">End time</label><input v-model="slotForm.ends_at" type="datetime-local" class="form-control" required></div>
+            <div class="col-md-1"><label class="form-label small">Capacity</label><input v-model.number="slotForm.capacity" type="number" min="1" max="100" class="form-control" required></div>
+            <div class="col-md-2"><label class="form-label small">Meeting link</label><input v-model.trim="slotForm.meeting_link" type="url" class="form-control" placeholder="Optional"></div>
+            <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100" :disabled="!slotForm.examination_id">[[ slotForm.id ? 'Save slot' : 'Create slot' ]]</button></div>
+          </form>
+          <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Examination</th><th>Time</th><th>Capacity</th><th>Bookings</th><th>Status</th><th></th></tr></thead><tbody>
+            <tr v-for="slot in slots" :key="slot.id"><td><span class="fw-semibold">[[ slot.examination_name ]]</span><div class="small text-secondary">[[ slot.course_code ]] · Slot [[ slot.id ]]</div></td><td>[[ dateLabel(slot.starts_at) ]] – [[ dateLabel(slot.ends_at) ]]</td><td>[[ slot.capacity ]]</td><td>[[ slot.booked_count ]] · [[ slot.available_seats ]] free</td><td><span class="badge" :class="slot.status === 'available' ? 'text-bg-success' : slot.status === 'full' ? 'text-bg-warning' : 'text-bg-secondary'">[[ slot.status ]]</span></td><td class="text-end text-nowrap"><button class="btn btn-sm btn-outline-primary me-1" @click="editSlot(slot)">Edit</button><button class="btn btn-sm btn-outline-danger" @click="deleteSlot(slot)">Remove</button></td></tr>
+            <tr v-if="slots.length === 0"><td colspan="6" class="text-secondary">No slots created yet.</td></tr>
+          </tbody></table></div>
+        </div>
+      </section>
+
+      <section v-if="activeTab === 'students'" class="card border-0 shadow-sm">
+        <div class="card-body p-4"><h2 class="h5 fw-bold mb-1">Booked students and evaluations</h2><p class="small text-secondary mb-3">You can view bookings and evaluate only students in slots assigned to you.</p>
+          <div class="table-responsive"><table class="table align-middle"><thead><tr><th>Student</th><th>Examination</th><th>Slot</th><th>Status</th><th></th></tr></thead><tbody>
+            <template v-for="booking in bookings" :key="booking.id">
+              <tr><td><span class="fw-semibold">[[ booking.student_name ]]</span><div class="small text-secondary">[[ booking.student_email ]] · Booking [[ booking.id ]]</div></td><td>[[ booking.examination_name ]]<div class="small text-secondary">[[ booking.course_code ]]</div></td><td>[[ dateLabel(booking.starts_at) ]]<div v-if="booking.meeting_link" class="small"><a :href="booking.meeting_link" target="_blank" rel="noopener noreferrer">Meeting link</a></div></td><td><span class="badge" :class="booking.status === 'completed' ? 'text-bg-success' : booking.status === 'booked' ? 'text-bg-primary' : 'text-bg-secondary'">[[ booking.status ]]</span><div v-if="booking.evaluation" class="small text-secondary">[[ booking.evaluation.total_marks ]] marks</div></td><td class="text-end"><button class="btn btn-sm" :class="booking.evaluation?.status === 'submitted' ? 'btn-outline-secondary' : 'btn-primary'" :disabled="booking.status === 'cancelled'" @click="openEvaluation(booking)">[[ booking.evaluation?.status === 'submitted' ? 'View evaluation' : 'Evaluate' ]]</button></td></tr>
+              <tr v-if="selectedBookingId === booking.id"><td colspan="5"><div class="evaluation-form rounded-3 p-3 p-lg-4">
+                <div class="d-flex justify-content-between align-items-center mb-3"><div><h3 class="h6 fw-bold mb-1">Evaluation · [[ booking.student_name ]]</h3><p class="small text-secondary mb-0">[[ booking.examination_name ]]</p></div><button type="button" class="btn-close" @click="selectedBookingId = null"></button></div>
+                <div v-if="booking.evaluation?.status === 'submitted'">
+                  <div v-for="score in booking.evaluation.scores" :key="score.rubric_id" class="d-flex flex-wrap justify-content-between gap-2 border-bottom py-2">
+                    <div><span class="fw-semibold">[[ score.criterion_name ]]</span><div class="small text-secondary">Maximum [[ score.maximum_marks ]] marks[[ score.remarks ? ' · ' + score.remarks : '' ]]</div></div>
+                    <span class="fw-bold">[[ score.marks ]] / [[ score.maximum_marks ]]</span>
+                  </div>
+                  <p class="small text-secondary mt-3 mb-1">Overall remarks</p><p class="mb-2">[[ booking.evaluation.remarks || 'No overall remarks.' ]]</p>
+                  <p class="small text-secondary mb-0">Submitted [[ dateLabel(booking.evaluation.evaluated_at) ]] · Total [[ booking.evaluation.total_marks ]] / [[ booking.examination_maximum_marks ]]</p>
+                </div>
+                <form v-else @submit.prevent="submitEvaluation(booking)">
+                  <div v-if="booking.rubric_criteria.length === 0" class="alert alert-warning">The administrator must configure rubric criteria before evaluation.</div>
+                  <div v-for="criterion in booking.rubric_criteria" :key="criterion.id" class="row g-2 align-items-center border-bottom py-2">
+                    <div class="col-md-5"><label class="form-label fw-semibold mb-0">[[ criterion.criterion_name ]]</label><div class="small text-secondary">Maximum [[ criterion.maximum_marks ]] marks · [[ criterion.weightage ]]%[[ criterion.description ? ' · ' + criterion.description : '' ]]</div></div>
+                    <div class="col-md-2"><input v-model.number="evaluationDrafts[booking.id].scores[criterion.id].marks" type="number" min="0" :max="criterion.maximum_marks" step="0.01" class="form-control" required></div>
+                    <div class="col-md-5"><input v-model.trim="evaluationDrafts[booking.id].scores[criterion.id].remarks" class="form-control" placeholder="Criterion remarks (optional)"></div>
+                  </div>
+                  <div class="mt-3"><label class="form-label fw-semibold">Overall remarks</label><textarea v-model.trim="evaluationDrafts[booking.id].remarks" class="form-control" rows="3" maxlength="4000"></textarea></div>
+                  <button class="btn btn-primary mt-3" :disabled="busy || booking.rubric_criteria.length === 0">Submit evaluation</button>
+                </form>
+              </div></td></tr>
+            </template>
+            <tr v-if="bookings.length === 0"><td colspan="5" class="text-secondary">No students are booked into your slots.</td></tr>
+          </tbody></table></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="{{ url_for('static', filename='examiner.js') }}"></script>
+</body>
+</html>
