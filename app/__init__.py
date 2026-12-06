@@ -1,9 +1,11 @@
 """Flask application factory and database initialization."""
 
 import os
+import secrets
 from pathlib import Path
+from datetime import timedelta
 
-from flask import Flask
+from flask import Flask, redirect, render_template, session, url_for
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
@@ -13,11 +15,15 @@ def create_app(test_config=None):
     app = Flask(__name__, instance_relative_config=True)
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
     app.config.from_mapping(
-        SECRET_KEY=os.environ.get("SECRET_KEY", "development-only-change-me"),
+        SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_urlsafe(48),
         SQLALCHEMY_DATABASE_URI=os.environ.get(
             "DATABASE_URL", f"sqlite:///{Path(app.instance_path) / 'examination.db'}"
         ),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "").lower() == "true",
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
     )
     if test_config:
         app.config.update(test_config)
@@ -30,8 +36,58 @@ def create_app(test_config=None):
     with app.app_context():
         db.create_all()
 
+    from app.auth import auth_bp
+
+    app.register_blueprint(auth_bp)
+
     @app.get("/health")
     def health():
         return {"status": "ok"}
 
+    @app.get("/")
+    def index():
+        user = _current_user()
+        if user:
+            return redirect(_dashboard_path(user.role))
+        return redirect(url_for("auth.login_page"))
+
+    @app.get("/login")
+    def login_page():
+        if _current_user():
+            return redirect(_dashboard_path(_current_user().role))
+        return render_template("auth.html", page_mode="login")
+
+    @app.get("/register")
+    def register_page():
+        if _current_user():
+            return redirect(_dashboard_path(_current_user().role))
+        return render_template("auth.html", page_mode="register")
+
+    @app.get("/dashboard/<role>")
+    def dashboard_page(role):
+        user = _current_user()
+        if not user:
+            return redirect(url_for("auth.login_page"))
+        if role != user.role:
+            return redirect(_dashboard_path(user.role))
+        return render_template("dashboard.html", user=user)
+
     return app
+
+
+def _current_user():
+    """Return the active session user, clearing sessions for disabled accounts."""
+    from app.models import User
+
+    user_id = session.get("user_id")
+    if user_id is None:
+        return None
+    user = db.session.get(User, user_id)
+    if user is None or not user.is_active:
+        session.clear()
+        return None
+    return user
+
+
+def _dashboard_path(role):
+    return f"/dashboard/{role}"
