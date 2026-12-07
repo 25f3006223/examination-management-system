@@ -11,13 +11,27 @@
   <main id="auth-app" class="container min-vh-100 d-flex align-items-center justify-content-center py-5"
         data-mode="{{ page_mode }}">
     <section class="auth-card card border-0 shadow-lg">
-      <div class="card-body p-4 p-md-5">
-        <a class="brand-mark text-decoration-none" href="/">EMP<span>.</span></a>
-        <p class="eyebrow mt-4 mb-2">EXAMINATION MANAGEMENT PORTAL</p>
-        <h1 class="h3 fw-bold mb-2">{{ 'Create your student account' if page_mode == 'register' else 'Welcome back' }}</h1>
-        <p class="text-secondary mb-4">
-          {{ 'Register as a student to access examination bookings.' if page_mode == 'register' else 'Sign in with your registered portal account.' }}
-        </p>
+      <div class="auth-showcase">
+        <a class="auth-brand text-decoration-none" href="/">EMP<span>.</span></a>
+        <div class="auth-showcase-copy">
+          <p class="auth-kicker mb-3">Examination management portal</p>
+          <h2>Examinations, kept in order.</h2>
+          <p>One place for examination schedules, student bookings, assessments, and published results.</p>
+          <div class="auth-feature-list">
+            <span><i>01</i> Set up courses and exam windows</span>
+            <span><i>02</i> Manage slots and assessments</span>
+            <span><i>03</i> Book exams and review results</span>
+          </div>
+        </div>
+        <div class="auth-showcase-foot"><span class="auth-orbit-dot"></span> For students, examiners, and administrators</div>
+      </div>
+      <div class="auth-form-panel">
+        <div class="card-body p-4 p-md-5">
+          <p class="eyebrow mb-2">Your workspace</p>
+          <h1 class="h3 fw-bold mb-2">{{ 'Create your student account' if page_mode == 'register' else 'Welcome back' }}</h1>
+          <p class="text-secondary mb-4">
+            {{ 'Create a student account to book examinations and view published results.' if page_mode == 'register' else 'Sign in to manage your examinations, bookings, or assessments.' }}
+          </p>
 
         <div v-if="notice" class="alert alert-success" role="status">[[ notice ]]</div>
         <div v-if="error" class="alert alert-danger" role="alert">[[ error ]]</div>
@@ -51,7 +65,8 @@
         <p v-else class="text-center text-secondary mt-4 mb-0">
           Already registered? <a href="/login">Sign in</a>
         </p>
-        <p class="small text-secondary mt-4 mb-0">Admin and examiner accounts are issued by the portal administrator.</p>
+          <p class="small text-secondary mt-4 mb-0">Admin and examiner accounts are issued by the portal administrator.</p>
+        </div>
       </div>
     </section>
   </main>
