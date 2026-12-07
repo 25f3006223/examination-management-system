@@ -6,9 +6,11 @@ from pathlib import Path
 from datetime import timedelta
 
 from flask import Flask, redirect, render_template, session, url_for
+from flask_caching import Cache
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
+cache = Cache()
 
 
 def create_app(test_config=None):
@@ -24,6 +26,11 @@ def create_app(test_config=None):
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "").lower() == "true",
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+        CACHE_TYPE=os.environ.get("CACHE_TYPE", "RedisCache"),
+        CACHE_REDIS_URL=os.environ.get("CACHE_REDIS_URL", "redis://localhost:6379/2"),
+        CACHE_DEFAULT_TIMEOUT=int(os.environ.get("CACHE_DEFAULT_TIMEOUT", "300")),
+        CACHE_KEY_PREFIX="examination-portal-v2:",
+        RUBRIC_CACHE_TIMEOUT=int(os.environ.get("RUBRIC_CACHE_TIMEOUT", "300")),
         CELERY_BROKER_URL=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"),
         CELERY_RESULT_BACKEND=os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/1"),
         CELERY_TIMEZONE=os.environ.get("CELERY_TIMEZONE", "Asia/Kolkata"),
@@ -40,6 +47,7 @@ def create_app(test_config=None):
         app.config.update(test_config)
 
     db.init_app(app)
+    cache.init_app(app)
 
     # Import models before create_all so SQLAlchemy knows every table.
     from app import models  # noqa: F401

@@ -11,6 +11,7 @@ from werkzeug.security import generate_password_hash
 
 from app import db
 from app.auth import csrf_protected, current_user, roles_required
+from app.cache_utils import get_rubric_payload, invalidate_rubric_payload
 from app.models import (
     Booking,
     BookingHistory,
@@ -119,7 +120,7 @@ def _exam_dict(exam):
         "booking_end": _iso(exam.booking_end),
         "status": exam.status,
         "instructions": exam.instructions or "",
-        "rubrics": [_rubric_dict(item) for item in exam.rubrics],
+        "rubrics": get_rubric_payload(exam.id),
         "assigned_examiners": [_examiner_dict(item.examiner) for item in exam.examiner_assignments],
         "slot_count": len(exam.slots),
         "history": [{
@@ -476,12 +477,7 @@ def set_exam_lifecycle(exam_id):
 def list_rubrics(exam_id):
     if db.session.get(Examination, exam_id) is None:
         return _error("Examination not found.", 404)
-    items = db.session.scalars(
-        db.select(ExaminationRubric)
-        .where(ExaminationRubric.examination_id == exam_id)
-        .order_by(ExaminationRubric.position, ExaminationRubric.id)
-    ).all()
-    return jsonify(items=[_rubric_dict(item) for item in items])
+    return jsonify(items=get_rubric_payload(exam_id))
 
 
 @admin_bp.post("/examinations/<int:exam_id>/rubrics")
@@ -502,6 +498,7 @@ def create_rubric(exam_id):
         )
         db.session.add(item)
         db.session.commit()
+        invalidate_rubric_payload(exam_id)
         return jsonify(item=_rubric_dict(item)), 201
     except ValueError as error:
         db.session.rollback()
@@ -527,7 +524,9 @@ def update_rubric(rubric_id):
             item.description = _text(data, "description", "Description", 2000, required=False)
         if "position" in data:
             item.position = _integer(data["position"], "Position", 0, 10000)
+        exam_id = item.examination_id
         db.session.commit()
+        invalidate_rubric_payload(exam_id)
         return jsonify(item=_rubric_dict(item))
     except ValueError as error:
         db.session.rollback()
@@ -543,8 +542,10 @@ def remove_rubric(rubric_id):
         return _error("Rubric criterion not found.", 404)
     if item.evaluation_scores:
         return _error("This criterion is part of a submitted evaluation and must be retained for history.", 409)
+    exam_id = item.examination_id
     db.session.delete(item)
     db.session.commit()
+    invalidate_rubric_payload(exam_id)
     return jsonify(message="Rubric criterion removed.")
 
 

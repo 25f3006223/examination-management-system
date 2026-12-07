@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.auth import csrf_protected, current_user, roles_required
+from app.cache_utils import get_rubric_payload
 from app.models import (
     Booking,
     BookingHistory,
@@ -164,13 +165,7 @@ def _booking_payload(booking):
             "details": event.details or "",
             "changed_at": _iso(event.created_at),
         } for event in booking.history],
-        "rubric_criteria": [{
-            "id": item.id,
-            "criterion_name": item.criterion_name,
-            "maximum_marks": float(item.maximum_marks),
-            "weightage": float(item.weightage),
-            "description": item.description or "",
-        } for item in booking.examination.rubrics],
+        "rubric_criteria": get_rubric_payload(booking.examination_id),
         "evaluation": _evaluation_payload(booking.evaluation),
     }
 

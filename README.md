@@ -88,6 +88,16 @@ dashboards; exports are scoped to the signed-in user's role and a notification
 with a download link appears when the job finishes. Monthly report links also
 appear in the Admin dashboard.
 
+## Redis API caching
+
+Flask-Caching stores ordered examination rubric payloads in Redis database 2 by
+default (`CACHE_REDIS_URL=redis://localhost:6379/2`). Cache entries expire after
+five minutes. Creating, editing, or removing a rubric invalidates its
+examination's entry immediately. Set `RUBRIC_CACHE_TIMEOUT` to change the
+expiry, or `CACHE_REDIS_URL` to use a different Redis connection. Cache errors
+are logged and the request falls back to the database so the portal remains
+usable while Redis is unavailable.
+
 ## Start the Flask app
 
 ```bash
