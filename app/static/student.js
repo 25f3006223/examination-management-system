@@ -37,6 +37,7 @@ if (studentRoot) {
         typeFilter: '',
         error: '',
         notice: '',
+        jobNotifications: [],
         busy: false,
       };
     },
@@ -71,6 +72,8 @@ if (studentRoot) {
     },
     mounted() {
       this.refreshAll();
+      this.refreshJobNotifications();
+      window.setInterval(() => this.refreshJobNotifications(), 20000);
     },
     methods: {
       async api(path, method = 'GET', body = undefined) {
@@ -118,6 +121,18 @@ if (studentRoot) {
       },
       async refreshAll() {
         await this.perform(() => this.loadAll());
+      },
+      async refreshJobNotifications() {
+        try {
+          const response = await this.api('/api/jobs/notifications');
+          this.jobNotifications = response.items;
+        } catch (_) {}
+      },
+      async requestHistoryExport(kind) {
+        await this.perform(async () => {
+          await this.api('/api/jobs/exports', 'POST', { kind });
+          await this.refreshJobNotifications();
+        }, 'CSV export queued. This panel will show a download link when it is ready.');
       },
       countValue(key) {
         if (key === 'examinations') return this.examinations.length;

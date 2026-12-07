@@ -176,6 +176,11 @@ body {
   border-radius: 1rem;
 }
 
+.job-notifications {
+  background: #f4f7ff;
+  border: 1px solid #e0e7f2;
+}
+
 @media (max-width: 991.98px) {
   .admin-layout {
     grid-template-columns: minmax(0, 1fr);

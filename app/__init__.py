@@ -24,6 +24,17 @@ def create_app(test_config=None):
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "").lower() == "true",
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+        CELERY_BROKER_URL=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"),
+        CELERY_RESULT_BACKEND=os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/1"),
+        CELERY_TIMEZONE=os.environ.get("CELERY_TIMEZONE", "Asia/Kolkata"),
+        EXPORTS_DIR=os.environ.get("EXPORTS_DIR"),
+        SMTP_HOST=os.environ.get("SMTP_HOST"),
+        SMTP_PORT=int(os.environ.get("SMTP_PORT", "587")),
+        SMTP_USERNAME=os.environ.get("SMTP_USERNAME"),
+        SMTP_PASSWORD=os.environ.get("SMTP_PASSWORD"),
+        SMTP_FROM=os.environ.get("SMTP_FROM"),
+        SMTP_USE_TLS=os.environ.get("SMTP_USE_TLS", "true").lower() == "true",
+        SMTP_USE_SSL=os.environ.get("SMTP_USE_SSL", "false").lower() == "true",
     )
     if test_config:
         app.config.update(test_config)
@@ -40,11 +51,13 @@ def create_app(test_config=None):
     from app.admin import admin_bp
     from app.examiner import examiner_bp
     from app.student import student_bp
+    from app.jobs import jobs_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(examiner_bp)
     app.register_blueprint(student_bp)
+    app.register_blueprint(jobs_bp)
 
     @app.get("/health")
     def health():

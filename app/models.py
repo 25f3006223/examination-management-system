@@ -273,6 +273,36 @@ class BookingHistory(db.Model):
     to_slot = db.relationship("ExaminationSlot", foreign_keys=[to_slot_id])
 
 
+class UserNotification(db.Model):
+    __tablename__ = "user_notifications"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"),
+                        nullable=False, index=True)
+    kind = db.Column(db.String(30), nullable=False)
+    title = db.Column(db.String(160), nullable=False)
+    message = db.Column(db.String(1000), nullable=False)
+    artifact_path = db.Column(db.String(1000))
+    artifact_name = db.Column(db.String(255))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False,
+                           default=lambda: datetime.now().astimezone().replace(tzinfo=None))
+    read_at = db.Column(db.DateTime(timezone=True))
+
+
+class ExamReminder(db.Model):
+    __tablename__ = "exam_reminders"
+    __table_args__ = (
+        db.UniqueConstraint("booking_id", "reminder_date", name="uq_exam_reminder_day"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    booking_id = db.Column(db.Integer, db.ForeignKey("bookings.id", ondelete="CASCADE"),
+                           nullable=False, index=True)
+    reminder_date = db.Column(db.Date, nullable=False)
+    sent_at = db.Column(db.DateTime(timezone=True), nullable=False,
+                        default=lambda: datetime.now().astimezone().replace(tzinfo=None))
+
+
 class Evaluation(db.Model):
     __tablename__ = "evaluations"
 

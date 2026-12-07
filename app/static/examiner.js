@@ -34,6 +34,7 @@ if (examinerRoot) {
         evaluationDrafts: {},
         error: '',
         notice: '',
+        jobNotifications: [],
         busy: false,
       };
     },
@@ -44,6 +45,8 @@ if (examinerRoot) {
     },
     mounted() {
       this.refreshAll();
+      this.refreshJobNotifications();
+      window.setInterval(() => this.refreshJobNotifications(), 20000);
     },
     methods: {
       async api(path, method = 'GET', body = undefined) {
@@ -92,6 +95,18 @@ if (examinerRoot) {
       },
       async refreshAll() {
         await this.perform(() => this.loadAll());
+      },
+      async refreshJobNotifications() {
+        try {
+          const response = await this.api('/api/jobs/notifications');
+          this.jobNotifications = response.items;
+        } catch (_) {}
+      },
+      async requestHistoryExport() {
+        await this.perform(async () => {
+          await this.api('/api/jobs/exports', 'POST', { kind: 'exam_history' });
+          await this.refreshJobNotifications();
+        }, 'CSV export queued. This panel will show a download link when it is ready.');
       },
       statusLabel(value) {
         return ({ draft: 'Draft', slot_creation: 'Slot creation', booking_open: 'Booking open', closed: 'Closed', completed: 'Completed' })[value] || value;

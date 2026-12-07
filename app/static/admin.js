@@ -59,6 +59,7 @@ if (adminRoot) {
         assignmentExaminerId: '',
         searchQuery: '',
         searchResults: null,
+        jobNotifications: [],
         error: '',
         notice: '',
         busy: false,
@@ -78,6 +79,8 @@ if (adminRoot) {
     },
     mounted() {
       this.refreshAll();
+      this.refreshJobNotifications();
+      window.setInterval(() => this.refreshJobNotifications(), 20000);
     },
     methods: {
       async api(path, method = 'GET', body = undefined) {
@@ -131,6 +134,18 @@ if (adminRoot) {
       },
       async refreshAll() {
         await this.perform(() => this.loadAll());
+      },
+      async refreshJobNotifications() {
+        try {
+          const response = await this.api('/api/jobs/notifications');
+          this.jobNotifications = response.items;
+        } catch (_) {}
+      },
+      async requestHistoryExport(kind) {
+        await this.perform(async () => {
+          await this.api('/api/jobs/exports', 'POST', { kind });
+          await this.refreshJobNotifications();
+        }, 'CSV export queued. This panel will show a download link when it is ready.');
       },
       statusLabel(value) {
         return ({ draft: 'Draft', slot_creation: 'Slot creation', booking_open: 'Booking open', closed: 'Closed', completed: 'Completed' })[value] || value;

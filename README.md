@@ -50,6 +50,44 @@ credentials out of version control.
 The tables are created from SQLAlchemy models when the Flask app starts; no
 manual database setup is required.
 
+## Background jobs: Celery and Redis
+
+Install the Python dependencies and start Redis. Celery uses Redis database 0
+as the broker and database 1 as the task result backend by default. Override
+`CELERY_BROKER_URL` or `CELERY_RESULT_BACKEND` when Redis runs elsewhere.
+
+Run these in separate terminals after Redis is available:
+
+```bash
+celery -A app.celery_app:celery_app worker --loglevel=INFO
+celery -A app.celery_app:celery_app beat --loglevel=INFO
+```
+
+Keep a single Celery Beat process running for this schedule. The daily reminder
+job runs at 08:00 and emails students with a booked examination in the next 24
+hours. The monthly report job runs on the first day of each month at 08:15 and
+creates an HTML report for the previous month. Both use `CELERY_TIMEZONE`,
+which defaults to `Asia/Kolkata`.
+
+Configure SMTP to send reminders:
+
+```bash
+export SMTP_HOST="smtp.example.com"
+export SMTP_PORT="587"
+export SMTP_USERNAME="your-smtp-username"
+export SMTP_PASSWORD="your-smtp-password"
+export SMTP_FROM="Examination Portal <noreply@example.com>"
+export SMTP_USE_TLS="true"
+export SMTP_USE_SSL="false"
+```
+
+If SMTP is not configured, the reminder task reports that it skipped delivery.
+CSV exports and monthly report files are saved under `instance/exports` by
+default. Admins, examiners, and students can request CSV exports from their
+dashboards; exports are scoped to the signed-in user's role and a notification
+with a download link appears when the job finishes. Monthly report links also
+appear in the Admin dashboard.
+
 ## Start the Flask app
 
 ```bash
