@@ -131,7 +131,7 @@ if (studentRoot) {
         return new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
       },
       eventLabel(action) {
-        return ({ booked: 'Booked a slot', rebooked: 'Booked another slot after cancellation', cancelled: 'Cancelled booking', rescheduled: 'Booking rescheduled', evaluated: 'Evaluation submitted', result_published: 'Result published', result_unpublished: 'Result unpublished' })[action] || action;
+        return ({ booked: 'Booked a slot', rebooked: 'Booked another slot after cancellation', cancelled: 'Cancelled booking', rescheduled: 'Booking rescheduled', examiner_reassigned: 'Slot examiner changed', evaluated: 'Evaluation submitted', result_published: 'Result published', result_unpublished: 'Result unpublished' })[action] || action;
       },
       canCancel(booking) {
         return booking.status === 'booked' && booking.booking_deadline

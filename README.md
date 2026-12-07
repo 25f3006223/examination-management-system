@@ -41,6 +41,9 @@ credentials out of version control.
   schedule and evaluate.
 - `Booking` joins a student, examination, and slot; a database constraint limits
   each student to one booking per examination.
+- `BookingHistory` records booking, cancellation, rescheduling, examiner
+  reassignment, evaluation, and result publication events.
+- `ExaminationHistory` records creation and lifecycle status transitions.
 - `Evaluation` stores the result for a booking, including marks and remarks;
   `EvaluationScore` preserves each rubric criterion's submitted score.
 
@@ -140,3 +143,13 @@ them from the Bookings & history panel.
 Student JSON resources are under `/api/student`. They require the signed-in
 student's own session; state-changing requests also require the session CSRF
 token in the `X-CSRF-Token` header.
+
+## Examination booking history and evaluation tracking
+
+Booking activity records include status transitions, the affected slot, the
+actor, and a timestamp. Admins can inspect all booking history and examination
+lifecycle changes; examiners can inspect activity for bookings in their slots;
+students can inspect only their own history. Slot examiner changes and booking
+reschedules are recorded without discarding prior booking events. Evaluation
+records retain criterion marks and remarks, and students see them only after
+an administrator publishes the result.

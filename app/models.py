@@ -109,6 +109,29 @@ class Examination(db.Model):
         cascade="all, delete-orphan"
     )
     bookings = db.relationship("Booking", back_populates="examination")
+    history = db.relationship("ExaminationHistory", back_populates="examination",
+                              cascade="all, delete-orphan",
+                              order_by="ExaminationHistory.created_at")
+
+
+class ExaminationHistory(db.Model):
+    __tablename__ = "examination_history"
+
+    id = db.Column(db.Integer, primary_key=True)
+    examination_id = db.Column(db.Integer,
+                               db.ForeignKey("examinations.id", ondelete="CASCADE"),
+                               nullable=False, index=True)
+    actor_user_id = db.Column(db.Integer,
+                              db.ForeignKey("users.id", ondelete="SET NULL"))
+    action = db.Column(db.String(30), nullable=False)
+    from_status = db.Column(db.String(30))
+    to_status = db.Column(db.String(30))
+    details = db.Column(db.String(500))
+    created_at = db.Column(db.DateTime(timezone=True), nullable=False,
+                           default=lambda: datetime.now().astimezone().replace(tzinfo=None))
+
+    examination = db.relationship("Examination", back_populates="history")
+    actor = db.relationship("User")
 
 
 class ExaminationRubric(db.Model):
@@ -245,6 +268,9 @@ class BookingHistory(db.Model):
                            default=lambda: datetime.now().astimezone().replace(tzinfo=None))
 
     booking = db.relationship("Booking", back_populates="history")
+    actor = db.relationship("User", foreign_keys=[actor_user_id])
+    from_slot = db.relationship("ExaminationSlot", foreign_keys=[from_slot_id])
+    to_slot = db.relationship("ExaminationSlot", foreign_keys=[to_slot_id])
 
 
 class Evaluation(db.Model):

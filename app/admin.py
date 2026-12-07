@@ -16,6 +16,7 @@ from app.models import (
     BookingHistory,
     Course,
     Examination,
+    ExaminationHistory,
     ExaminationRubric,
     ExaminationSlot,
     ExaminerAssignment,
@@ -121,6 +122,14 @@ def _exam_dict(exam):
         "rubrics": [_rubric_dict(item) for item in exam.rubrics],
         "assigned_examiners": [_examiner_dict(item.examiner) for item in exam.examiner_assignments],
         "slot_count": len(exam.slots),
+        "history": [{
+            "action": event.action,
+            "from_status": event.from_status,
+            "to_status": event.to_status,
+            "actor_name": event.actor.full_name if event.actor else "System",
+            "details": event.details or "",
+            "changed_at": _iso(event.created_at),
+        } for event in exam.history],
     }
 
 
@@ -201,6 +210,11 @@ def _booking_dict(booking):
             "action": event.action,
             "from_status": event.from_status,
             "to_status": event.to_status,
+            "from_slot_id": event.from_slot_id,
+            "to_slot_id": event.to_slot_id,
+            "from_slot_starts_at": _iso(event.from_slot.starts_at) if event.from_slot else None,
+            "to_slot_starts_at": _iso(event.to_slot.starts_at) if event.to_slot else None,
+            "actor_name": event.actor.full_name if event.actor else "System",
             "details": event.details or "",
             "changed_at": _iso(event.created_at),
         } for event in booking.history],
@@ -364,6 +378,14 @@ def create_examination():
     try:
         _set_exam_fields(exam, data, creating=True)
         db.session.add(exam)
+        db.session.flush()
+        db.session.add(ExaminationHistory(
+            examination_id=exam.id,
+            actor_user_id=current_user().id,
+            action="created",
+            to_status=exam.status,
+            details="Administrator created the examination.",
+        ))
         _commit()
         return jsonify(item=_exam_dict(exam)), 201
     except ValueError as error:
@@ -379,7 +401,17 @@ def update_examination(exam_id):
     if exam is None:
         return _error("Examination not found.", 404)
     try:
+        previous_status = exam.status
         _set_exam_fields(exam, _data())
+        if exam.status != previous_status:
+            db.session.add(ExaminationHistory(
+                examination_id=exam.id,
+                actor_user_id=current_user().id,
+                action="status_changed",
+                from_status=previous_status,
+                to_status=exam.status,
+                details="Administrator changed the examination lifecycle status.",
+            ))
         _commit()
         return jsonify(item=_exam_dict(exam))
     except ValueError as error:
@@ -424,7 +456,17 @@ def set_exam_lifecycle(exam_id):
         ) or 0
         if slot_count == 0:
             return _error("Create at least one available slot before opening student booking.", 409)
+    previous_status = exam.status
     exam.status = status
+    if status != previous_status:
+        db.session.add(ExaminationHistory(
+            examination_id=exam.id,
+            actor_user_id=current_user().id,
+            action="status_changed",
+            from_status=previous_status,
+            to_status=status,
+            details="Administrator changed the examination lifecycle status.",
+        ))
     db.session.commit()
     return jsonify(item=_exam_dict(exam))
 
@@ -686,6 +728,9 @@ def reassign_slot_examiner(slot_id):
     examiner = db.session.get(ExaminerProfile, examiner_id)
     if examiner is None or examiner.status != "approved" or not examiner.user.is_active:
         return _error("Choose an active, approved examiner.", 400)
+    previous_examiner = slot.examiner.user
+    if slot.examiner_id == examiner_id:
+        return jsonify(item=_slot_dict(slot))
     slot.examiner_id = examiner_id
     assignment = db.session.scalar(
         db.select(ExaminerAssignment.id).where(
@@ -697,6 +742,17 @@ def reassign_slot_examiner(slot_id):
         db.session.add(ExaminerAssignment(
             examiner_id=examiner_id,
             examination_id=slot.examination_id,
+        ))
+    for booking in slot.bookings:
+        db.session.add(BookingHistory(
+            booking_id=booking.id,
+            actor_user_id=current_user().id,
+            action="examiner_reassigned",
+            from_status=booking.status,
+            to_status=booking.status,
+            from_slot_id=slot.id,
+            to_slot_id=slot.id,
+            details=f"Administrator changed the slot examiner from {previous_examiner.full_name} to {examiner.user.full_name}.",
         ))
     db.session.commit()
     return jsonify(item=_slot_dict(slot))

@@ -152,6 +152,18 @@ def _booking_payload(booking):
         "ends_at": _iso(slot.ends_at),
         "meeting_link": slot.meeting_link or "",
         "status": booking.status,
+        "history": [{
+            "action": event.action,
+            "from_status": event.from_status,
+            "to_status": event.to_status,
+            "from_slot_id": event.from_slot_id,
+            "to_slot_id": event.to_slot_id,
+            "from_slot_starts_at": _iso(event.from_slot.starts_at) if event.from_slot else None,
+            "to_slot_starts_at": _iso(event.to_slot.starts_at) if event.to_slot else None,
+            "actor_name": event.actor.full_name if event.actor else "System",
+            "details": event.details or "",
+            "changed_at": _iso(event.created_at),
+        } for event in booking.history],
         "rubric_criteria": [{
             "id": item.id,
             "criterion_name": item.criterion_name,
