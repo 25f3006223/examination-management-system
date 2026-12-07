@@ -86,6 +86,7 @@ dashboard provides:
 - Student account listing and activation controls.
 - Slot listing and examiner reassignment, plus booking rescheduling to an
   available slot for the same examination.
+- Result publication controls for submitted evaluations.
 - A combined search over students, examiners, examinations, and bookings;
   booking history includes status and any recorded evaluation result.
 
@@ -121,3 +122,21 @@ criterion scores and remarks are retained with the evaluation record.
 Examiner JSON resources are under `/api/examiner` and require an active,
 approved Examiner session. Mutating requests require the session CSRF token in
 the `X-CSRF-Token` header.
+
+## Student dashboard and slot booking
+
+Students sign in at `/login` and are redirected to `/dashboard/student`. Their
+dashboard supports profile updates, examination search and filters, available
+slot viewing, booking, cancellation before the configured booking deadline,
+upcoming schedules, booking activity history, and published evaluation results.
+
+Booking checks run on the server: the examination booking window must be open,
+the slot must be in the future and have capacity, and a student cannot hold two
+bookings for the same examination. Cancelling releases the seat and records the
+activity; a cancelled booking can be rebooked, with both actions retained in
+its history. Results and rubric feedback remain hidden until an Admin publishes
+them from the Bookings & history panel.
+
+Student JSON resources are under `/api/student`. They require the signed-in
+student's own session; state-changing requests also require the session CSRF
+token in the `X-CSRF-Token` header.

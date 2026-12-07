@@ -39,10 +39,12 @@ def create_app(test_config=None):
     from app.auth import auth_bp
     from app.admin import admin_bp
     from app.examiner import examiner_bp
+    from app.student import student_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(examiner_bp)
+    app.register_blueprint(student_bp)
 
     @app.get("/health")
     def health():
@@ -78,7 +80,7 @@ def create_app(test_config=None):
             return render_template("admin.html", user=user)
         if user.role == "examiner":
             return render_template("examiner.html", user=user)
-        return render_template("dashboard.html", user=user)
+        return render_template("student.html", user=user)
 
     return app
 

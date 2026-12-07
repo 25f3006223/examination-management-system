@@ -12,6 +12,7 @@ from app import db
 from app.auth import csrf_protected, current_user, roles_required
 from app.models import (
     Booking,
+    BookingHistory,
     Evaluation,
     EvaluationScore,
     Examination,
@@ -409,7 +410,7 @@ def submit_evaluation(profile, booking_id):
         return _error("Students in a cancelled slot cannot be evaluated from that slot.", 409)
     if booking.status not in {"booked", "completed"}:
         return _error("This booking is not eligible for evaluation.", 409)
-    if booking.evaluation and booking.evaluation.status == "submitted":
+    if booking.evaluation and booking.evaluation.status in {"submitted", "published"}:
         return _error("An evaluation has already been submitted for this booking.", 409)
 
     criteria = {item.id: item for item in booking.examination.rubrics}
@@ -457,6 +458,7 @@ def submit_evaluation(profile, booking_id):
     evaluation.remarks = remarks or None
     evaluation.evaluated_at = datetime.now().astimezone()
     evaluation.status = "submitted"
+    previous_status = booking.status
     evaluation.scores.clear()
     for rubric, marks, criterion_remarks in marks_by_id.values():
         evaluation.scores.append(EvaluationScore(
@@ -467,6 +469,16 @@ def submit_evaluation(profile, booking_id):
             remarks=criterion_remarks,
         ))
     booking.status = "completed"
+    db.session.add(BookingHistory(
+        booking_id=booking.id,
+        actor_user_id=profile.id,
+        action="evaluated",
+        from_status=previous_status,
+        to_status="completed",
+        from_slot_id=booking.slot_id,
+        to_slot_id=booking.slot_id,
+        details="Examiner submitted a rubric-based evaluation.",
+    ))
     try:
         db.session.commit()
     except IntegrityError:

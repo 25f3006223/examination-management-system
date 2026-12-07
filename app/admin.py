@@ -10,9 +10,10 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash
 
 from app import db
-from app.auth import csrf_protected, roles_required
+from app.auth import csrf_protected, current_user, roles_required
 from app.models import (
     Booking,
+    BookingHistory,
     Course,
     Examination,
     ExaminationRubric,
@@ -196,6 +197,13 @@ def _booking_dict(booking):
             "marks": float(score.marks),
             "remarks": score.remarks or "",
         } for score in evaluation.scores] if evaluation else [],
+        "history": [{
+            "action": event.action,
+            "from_status": event.from_status,
+            "to_status": event.to_status,
+            "details": event.details or "",
+            "changed_at": _iso(event.created_at),
+        } for event in booking.history],
     }
 
 
@@ -722,6 +730,7 @@ def reschedule_booking(booking_id):
     if target.status in {"cancelled", "completed"}:
         return _error("That slot is not available for rescheduling.", 409)
     if target.id != booking.slot_id:
+        old_slot_id = booking.slot_id
         active_count = db.session.scalar(
             db.select(func.count(Booking.id)).where(
                 Booking.slot_id == target.id, Booking.status == "booked"
@@ -741,6 +750,43 @@ def reschedule_booking(booking_id):
         old.available_seats = max(old.capacity - old_count, 0)
         if old.status not in {"cancelled", "completed"}:
             old.status = "full" if old.available_seats == 0 else "available"
+        db.session.add(BookingHistory(
+            booking_id=booking.id,
+            actor_user_id=current_user().id,
+            action="rescheduled",
+            from_status=booking.status,
+            to_status=booking.status,
+            from_slot_id=old_slot_id,
+            to_slot_id=target.id,
+            details="Administrator rescheduled this booking.",
+        ))
+    db.session.commit()
+    return jsonify(item=_booking_dict(booking))
+
+
+@admin_bp.patch("/bookings/<int:booking_id>/publication")
+@admin_only
+@csrf_protected
+def set_result_publication(booking_id):
+    booking = db.session.get(Booking, booking_id)
+    if booking is None:
+        return _error("Booking not found.", 404)
+    evaluation = booking.evaluation
+    if evaluation is None or evaluation.status not in {"submitted", "published"}:
+        return _error("A submitted evaluation is required before publishing a result.", 409)
+    published = _data().get("published")
+    if not isinstance(published, bool):
+        return _error("published must be true or false.")
+    old_status = evaluation.status
+    evaluation.status = "published" if published else "submitted"
+    db.session.add(BookingHistory(
+        booking_id=booking.id,
+        actor_user_id=current_user().id,
+        action="result_published" if published else "result_unpublished",
+        from_status=old_status,
+        to_status=evaluation.status,
+        details="Administrator changed result visibility.",
+    ))
     db.session.commit()
     return jsonify(item=_booking_dict(booking))
 

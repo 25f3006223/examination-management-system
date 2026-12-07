@@ -298,6 +298,14 @@ if (adminRoot) {
           await this.loadAll();
         }, 'Booking rescheduled.');
       },
+      async setResultPublication(booking, published) {
+        const action = published ? 'publish' : 'unpublish';
+        if (!window.confirm(`${action[0].toUpperCase()}${action.slice(1)} the result for ${booking.student_name}?`)) return;
+        await this.perform(async () => {
+          await this.api(`/api/admin/bookings/${booking.id}/publication`, 'PATCH', { published });
+          await this.loadAll();
+        }, `Result ${published ? 'published' : 'unpublished'}.`);
+      },
       async searchRecords() {
         if (!this.searchQuery) return;
         await this.perform(async () => {
