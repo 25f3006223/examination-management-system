@@ -43,6 +43,7 @@ if (adminRoot) {
         students: [],
         slots: [],
         bookings: [],
+        phaseSelection: {},
         slotExaminer: {},
         bookingSlot: {},
         courseForm: { id: null, code: '', name: '', description: '', status: 'active' },
@@ -52,7 +53,7 @@ if (adminRoot) {
           booking_start: '', booking_end: '', status: 'draft', instructions: '',
         },
         examinerForm: { full_name: '', email: '', password: '', phone: '', department: '', contact_details: '' },
-        rubricForm: { id: null, criterion_name: '', maximum_marks: 1, weightage: 0, description: '' },
+        rubricForm: { id: null, criterion_name: '', maximum_marks: '', weightage: '', description: '' },
         selectedExam: null,
         rubrics: [],
         assignedExaminers: [],
@@ -125,6 +126,7 @@ if (adminRoot) {
           this.counts = overview.counts;
           this.courses = courses.items;
           this.examinations = examinations.items;
+          this.phaseSelection = Object.fromEntries(this.examinations.map((exam) => [exam.id, exam.status]));
           this.examiners = examiners.items;
           this.students = students.items;
           this.slots = slots.items;
@@ -253,7 +255,7 @@ if (adminRoot) {
         }, 'Examiner assignment removed.');
       },
       resetRubric() {
-        this.rubricForm = { id: null, criterion_name: '', maximum_marks: 1, weightage: 0, description: '' };
+        this.rubricForm = { id: null, criterion_name: '', maximum_marks: '', weightage: '', description: '' };
       },
       editRubric(item) {
         this.rubricForm = { ...item };
@@ -261,6 +263,7 @@ if (adminRoot) {
       async saveRubric() {
         if (!this.selectedExam) return;
         const form = { ...this.rubricForm };
+        if (form.weightage === '' || form.weightage === null) form.weightage = 0;
         const isEdit = Boolean(form.id);
         await this.perform(async () => {
           await this.api(isEdit ? `/api/admin/rubrics/${form.id}` : `/api/admin/examinations/${this.selectedExam.id}/rubrics`, isEdit ? 'PATCH' : 'POST', form);

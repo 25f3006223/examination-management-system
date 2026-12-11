@@ -119,7 +119,7 @@
                 <button v-if="examForm.id" class="btn btn-sm btn-outline-secondary" @click="resetExam">Cancel edit</button>
               </div>
               <form class="row g-2 mb-4" @submit.prevent="saveExam">
-                <div class="col-md-3"><label class="form-label small">Course</label><select v-model="examForm.course_id" class="form-select" required><option value="">Choose course</option><option v-for="course in activeCourses" :key="course.id" :value="String(course.id)">[[ course.code ]] · [[ course.name ]]</option></select></div>
+                <div class="col-md-3"><label class="form-label small">Course</label><select v-model="examForm.course_id" class="form-select" :disabled="activeCourses.length === 0" required><option value="">[[ activeCourses.length ? 'Choose course' : 'No active courses yet' ]]</option><option v-for="course in activeCourses" :key="course.id" :value="String(course.id)">[[ course.code ]] · [[ course.name ]]</option></select><p v-if="activeCourses.length === 0" class="form-text mb-0">Add a course before creating an examination. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="activeTab = 'courses'">Go to Courses</button></p></div>
                 <div class="col-md-3"><label class="form-label small">Examination name</label><input v-model.trim="examForm.name" class="form-control" maxlength="180" required></div>
                 <div class="col-md-2"><label class="form-label small">Type</label><select v-model="examForm.exam_type" class="form-select"><option>Viva</option><option>Practical</option><option>Project Demo</option><option>Assessment</option></select></div>
                 <div class="col-md-2"><label class="form-label small">Duration (min)</label><input v-model.number="examForm.duration_minutes" type="number" min="1" max="1440" class="form-control" required></div>
@@ -143,8 +143,11 @@
                     <button class="btn btn-sm btn-outline-primary me-1" @click="editExam(exam)">Edit</button>
                     <button class="btn btn-sm btn-outline-secondary me-1" @click="manageRubrics(exam)">Rubrics & examiners</button>
                     <button class="btn btn-sm btn-outline-danger" @click="removeExam(exam)">Remove</button>
-                    <div class="dropdown mt-2"><button class="btn btn-sm btn-outline-dark dropdown-toggle" data-bs-toggle="dropdown">Set phase</button>
-                      <ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item" @click="setLifecycle(exam, 'draft')">Draft</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'slot_creation')">Open examiner slot creation</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'booking_open')">Close slot creation / open booking</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'closed')">Close booking</button></li><li><button class="dropdown-item" @click="setLifecycle(exam, 'completed')">Mark completed</button></li></ul>
+                    <div class="d-flex gap-1 mt-2">
+                      <select v-model="phaseSelection[exam.id]" class="form-select form-select-sm" aria-label="Choose examination phase">
+                        <option value="draft">Draft</option><option value="slot_creation">Open examiner slot creation</option><option value="booking_open">Open student booking</option><option value="closed">Close booking</option><option value="completed">Mark completed</option>
+                      </select>
+                      <button type="button" class="btn btn-sm btn-outline-dark text-nowrap" :disabled="busy || phaseSelection[exam.id] === exam.status" @click="setLifecycle(exam, phaseSelection[exam.id])">Apply phase</button>
                     </div>
                   </td>
                 </tr><tr v-if="examinations.length === 0"><td colspan="6" class="text-secondary">No examinations yet.</td></tr></tbody>
@@ -165,10 +168,10 @@
                 </div>
                 <h4 class="small fw-bold mb-2">Rubric criteria</h4>
                 <form class="row g-2 mb-3" @submit.prevent="saveRubric">
-                  <div class="col-md-3"><input v-model.trim="rubricForm.criterion_name" class="form-control" placeholder="Criterion name" required></div>
-                  <div class="col-md-2"><input v-model.number="rubricForm.maximum_marks" class="form-control" type="number" min="0.01" step="0.01" placeholder="Maximum marks" required></div>
-                  <div class="col-md-2"><input v-model.number="rubricForm.weightage" class="form-control" type="number" min="0" max="100" step="0.01" placeholder="Weightage %"></div>
-                  <div class="col-md-3"><input v-model.trim="rubricForm.description" class="form-control" placeholder="Description"></div>
+                  <div class="col-md-3"><label class="form-label small mb-1">Criterion name</label><input v-model.trim="rubricForm.criterion_name" class="form-control" placeholder="e.g. Project functionality" required></div>
+                  <div class="col-md-2"><label class="form-label small mb-1">Maximum marks</label><input v-model.number="rubricForm.maximum_marks" class="form-control" type="number" min="0.01" step="0.01" placeholder="e.g. 40" required><div class="form-text">Highest score for this criterion.</div></div>
+                  <div class="col-md-2"><label class="form-label small mb-1">Weightage (%)</label><input v-model.number="rubricForm.weightage" class="form-control" type="number" min="0" max="100" step="0.01" placeholder="e.g. 40"><div class="form-text">Optional; enter a percentage from 0 to 100.</div></div>
+                  <div class="col-md-3"><label class="form-label small mb-1">Description</label><input v-model.trim="rubricForm.description" class="form-control" placeholder="What should the examiner assess?"></div>
                   <div class="col-md-2"><button class="btn btn-primary w-100">[[ rubricForm.id ? 'Save' : 'Add criterion' ]]</button></div>
                 </form>
                 <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Criterion</th><th>Max marks</th><th>Weightage</th><th>Description</th><th></th></tr></thead><tbody>

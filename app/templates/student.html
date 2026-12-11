@@ -70,7 +70,7 @@
           </div>
           <div v-if="filteredExaminations.length === 0" class="col-12"><div class="card border-0 shadow-sm"><div class="card-body p-4 text-secondary">No examinations match your search.</div></div></div>
         </div>
-        <div v-if="selectedExam" class="card border-0 shadow-sm mt-4"><div class="card-body p-4">
+        <div v-if="selectedExam" ref="availableTimesPanel" class="card border-0 shadow-sm mt-4"><div class="card-body p-4">
           <div class="d-flex justify-content-between align-items-start"><div><p class="eyebrow mb-1">AVAILABLE TIMES</p><h2 class="h5 fw-bold">[[ selectedExam.name ]]</h2><p class="small text-secondary">Choose one slot. The system prevents duplicate bookings and overbooking.</p></div><button class="btn-close" aria-label="Close slots" @click="selectedExam = null"></button></div>
           <div class="row g-3"><div v-for="slot in availableSlots" :key="slot.id" class="col-md-6 col-xl-4"><div class="slot-choice border rounded-3 p-3 h-100 d-flex flex-column">
             <div class="fw-semibold">[[ dateLabel(slot.starts_at) ]]</div><div class="small text-secondary">Until [[ dateLabel(slot.ends_at) ]] · [[ slot.examiner_name ]]</div><div class="small text-secondary mt-1">[[ slot.available_seats ]] seat(s) available</div>

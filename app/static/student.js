@@ -164,6 +164,8 @@ if (studentRoot) {
           this.selectedExam = exam;
           this.availableSlots = response.items;
           if (!response.booking_window_open) this.notice = 'Booking is not inside the configured booking window yet.';
+          await this.$nextTick();
+          this.$refs.availableTimesPanel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       },
       async bookSlot(slot) {

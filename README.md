@@ -192,6 +192,14 @@ Student JSON resources are under `/api/student`. They require the signed-in
 student's own session; state-changing requests also require the session CSRF
 token in the `X-CSRF-Token` header.
 
+### Prepare local video demo slots
+
+After creating the `Portal Project Viva` examination and assigning an
+examiner, run `python -m scripts.prepare_video_demo`. The helper preserves
+existing records, ensures three future slots with seats available, and opens
+the booking window for 14 days. It creates no accounts and does not add
+bookings.
+
 ## Examination booking history and evaluation tracking
 
 Booking activity records include status transitions, the affected slot, the
