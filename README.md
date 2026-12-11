@@ -8,6 +8,11 @@ includes the database schema, administrator initializer, session authentication,
 student registration, and role-specific workspaces for administrators and
 examiners.
 
+## Project report
+
+- [View the project report (PDF)](Examination_Management_Portal_Project_Report.pdf)
+- [Download the editable report (DOCX)](Examination_Management_Portal_Project_Report.docx)
+
 ## Requirements
 
 - Python 3.10 or newer
